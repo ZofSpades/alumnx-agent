@@ -52,6 +52,26 @@ npm run dev
 
 Open http://127.0.0.1:3000 for the chat, http://127.0.0.1:3000/login for the one-click test account, http://127.0.0.1:3000/dashboard for analytics (admin token = `ADMIN_TOKEN` in `.env`).
 
+The frontend proxies `/api/*` to the backend (rewrite in `frontend/next.config.mjs`, target `BACKEND_URL`, default `http://127.0.0.1:8000`). So the session cookie is first-party and CORS is not needed.
+
+## Deploy (Render + Vercel)
+
+`render.yaml` at the repo root defines the backend web service and a Postgres 17 database (pgvector is enabled by `CREATE EXTENSION vector` on startup).
+
+1. Push this `alumnx-agent` folder to a GitHub repo (only this folder).
+2. Render: **New → Blueprint**, pick the repo. Render creates `alumnx-assistant-db` and `alumnx-assistant-api`.
+3. In the web service **Environment**, set the secret values: `GEMINI_FDE_TALENT_HUNT_KEY`, `ALUMNX_MCP_URL`, `ADMIN_TOKEN` (and `FRONTEND_ORIGIN` = your Vercel URL).
+4. Fill the KB in the Render database. Copy the database's **External Database URL**, then from `backend/` locally:
+
+   ```bash
+   DATABASE_URL="postgresql://..." ./.venv/Scripts/python.exe -m app.kb_ingest data/kb.docx --embed
+   ```
+
+5. Vercel: **New Project → Import** the same repo, set **Root Directory** = `frontend`, add env var `BACKEND_URL` = the Render service URL (for example `https://alumnx-assistant-api.onrender.com`), deploy.
+6. Open the Vercel URL, then `/login` for the one-click test account, then `/dashboard` with the admin token.
+
+Notes: Render free web services sleep after about 15 minutes and take 30-60 s to wake. Open `/api/health` before the demo or review. The external database URL and all keys stay in env vars only.
+
 ## Environment variables
 
 | Name | Purpose |
