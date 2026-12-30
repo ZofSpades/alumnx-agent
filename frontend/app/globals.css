@@ -76,8 +76,8 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   max-width: 78%; border-radius: 10px; padding: 8px 11px 6px; position: relative;
   box-shadow: 0 1px 0.5px rgba(0, 0, 0, 0.08); white-space: pre-wrap; word-break: break-word;
 }
-.row.user .bubble { background: var(--wa-out); border-top-right-radius: 2px; }
-.row.assistant .bubble { background: var(--wa-in); border-top-left-radius: 2px; }
+.row.user .bubble { background: var(--wa-out); border-top-right-radius: 2px; }.row.assistant .bubble { background: var(--wa-in); border-top-left-radius: 2px; }
+.bubble code { background: rgba(0, 0, 0, 0.07); padding: 0 3px; border-radius: 3px; font-size: 0.92em; }
 .bubble .meta { margin-top: 4px; text-align: right; font-size: 11px; color: var(--wa-muted); white-space: normal; }
 .empty { text-align: center; color: var(--wa-muted); margin: 12vh auto 0; max-width: 520px; }
 .empty h2 { color: var(--wa-green-dark); margin-bottom: 6px; }

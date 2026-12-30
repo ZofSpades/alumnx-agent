@@ -109,6 +109,18 @@ function Trace({ trace }) {
   );
 }
 
+// Small markdown render: bold, inline code and "* " bullets. Everything else stays plain text.
+function md(text) {
+  const esc = String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  return esc
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/^\s*\*\s+/gm, "• ");
+}
+
 export default function ChatPage() {
   const [session, setSession] = useState(null);
   const [convs, setConvs] = useState([]);
@@ -351,7 +363,7 @@ export default function ChatPage() {
               return (
                 <div className={"row " + (isUser ? "user" : "assistant")} key={m.id}>
                   <div className="bubble">
-                    {m.content}
+                    <span dangerouslySetInnerHTML={{ __html: md(m.content) }} />
                     {!isUser && jobs.length > 0 && <JobCards jobs={jobs} withResume={hasResume || m.intent === "resume_upload"} />}
                     {!isUser && m.id && (
                       <div className="meta">
