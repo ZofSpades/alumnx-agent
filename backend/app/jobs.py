@@ -41,8 +41,56 @@ def _find_jobs(obj) -> list[dict]:
     return []
 
 
+ENTRY_RE = re.compile(r"^\s*\d+\.\s+\*\*(.+?)\*\*(?:\s+at\s+(.+?))?\s*$")
+
+
+def parse_markdown_jobs(text: str) -> list[dict]:
+    """Parse the Alumnx Jobs MCP text listings, e.g.:
+
+    1. **AI Engineer** at Orison InfoSystem
+       Experience: 2-5 yrs | Location: India | Skills: Python, Rag
+       Apply: https://alumnx.com/jobs/57937cd2
+    """
+    jobs: list[dict] = []
+    cur: dict | None = None
+
+    def flush():
+        nonlocal cur
+        if cur and cur.get("title"):
+            jobs.append(cur)
+        cur = None
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        m = ENTRY_RE.match(line)
+        if m:
+            flush()
+            cur = {"title": m.group(1).strip(), "company": (m.group(2) or "").strip()}
+            continue
+        if cur is None or not line:
+            continue
+        if line.lower().startswith("apply:"):
+            cur["link"] = line.split(":", 1)[1].strip()
+            continue
+        if "|" in line or ":" in line:
+            extras = []
+            for part in line.split("|"):
+                part = part.strip()
+                low = part.lower()
+                if low.startswith("location:"):
+                    cur["location"] = part.split(":", 1)[1].strip()
+                elif low.startswith("skills:"):
+                    cur["skills"] = [s.strip() for s in part.split(":", 1)[1].split(",") if s.strip()]
+                elif low.startswith("experience:") or low.startswith("mode:"):
+                    extras.append(part)
+            if extras:
+                cur["description"] = "; ".join(extras)
+    flush()
+    return jobs
+
+
 def extract_jobs(result: dict) -> list[dict]:
-    """Get job dicts from an MCP tools/call result (structuredContent first, then text)."""
+    """Get job dicts from an MCP tools/call result (structuredContent, JSON text, or markdown text)."""
     candidates = []
     if isinstance(result.get("structuredContent"), (dict, list)):
         candidates.append(result["structuredContent"])
@@ -51,14 +99,9 @@ def extract_jobs(result: dict) -> list[dict]:
         try:
             candidates.append(json.loads(text))
         except json.JSONDecodeError:
-            # Markdown / plain listings: try each JSON line, else skip.
-            for line in text.splitlines():
-                line = line.strip()
-                if line.startswith("{") and line.endswith("}"):
-                    try:
-                        candidates.append(json.loads(line))
-                    except json.JSONDecodeError:
-                        pass
+            parsed = parse_markdown_jobs(text)
+            if parsed:
+                return parsed
     for cand in candidates:
         jobs = _find_jobs(cand)
         if jobs:
@@ -109,7 +152,8 @@ def _profile_text(profile: dict) -> str:
     })
 
 
-def _build_args(tool_name: str, schema: dict, query: str, profile: dict | None) -> dict:
+def _build_args(tool_name: str, schema: dict, query: str, profile: dict | None,
+                resume_text: str | None = None) -> dict:
     props = (schema or {}).get("properties", {}) or {}
     args = {}
     profile_text = _profile_text(profile) if profile else ""
@@ -118,11 +162,13 @@ def _build_args(tool_name: str, schema: dict, query: str, profile: dict | None) 
         kl = key.lower()
         typ = spec.get("type", "string")
         if tool_name == "search_jobs_by_resume":
-            if any(s in kl for s in ("resume", "profile", "candidate", "cv")):
+            if any(s in kl for s in ("resume", "cv", "candidate")):
+                args[key] = resume_text or profile_text
+            elif "profile" in kl:
                 args[key] = profile_text
             elif any(s in kl for s in ("query", "keyword", "search", "role", "text", "q")):
                 args[key] = query_text
-            elif typ == "integer" or typ == "number":
+            elif typ in ("integer", "number"):
                 args[key] = int(spec.get("default", 10) or 10)
             elif typ == "boolean":
                 args[key] = False
@@ -144,7 +190,7 @@ def _build_args(tool_name: str, schema: dict, query: str, profile: dict | None) 
     return args
 
 
-def search_jobs_mcp(query: str, profile: dict | None = None) -> list[dict]:
+def search_jobs_mcp(query: str, profile: dict | None = None, resume_text: str | None = None) -> list[dict]:
     """Call Alumnx Jobs MCP (allow-listed tools only) and return normalized jobs."""
     tool_name = "search_jobs_by_resume" if profile else "search_jobs_by_keyword"
     with MCPClient() as mcp:
@@ -152,7 +198,7 @@ def search_jobs_mcp(query: str, profile: dict | None = None) -> list[dict]:
         if tool_name not in tools:
             raise MCPError(f"Tool {tool_name} not found on the jobs server. Found: {sorted(tools)}")
         schema = tools[tool_name].get("inputSchema") or {}
-        args = _build_args(tool_name, schema, query, profile)
+        args = _build_args(tool_name, schema, query, profile, resume_text)
         result = mcp.call_tool(tool_name, args)
     seen_ids = set()
     jobs = []

@@ -94,8 +94,12 @@ class MCPClient:
         return self._handle(resp)
 
     def _notify(self, payload: dict) -> None:
+        # Some servers reject the initialized notification; it is safe to ignore.
         resp = self._client.post(self.url, json=payload, headers=self._headers())
-        self._handle(resp)
+        try:
+            self._handle(resp)
+        except MCPError:
+            pass
 
     def list_tools(self) -> list[dict]:
         msg = self._post({"jsonrpc": "2.0", "id": self._next(), "method": "tools/list", "params": {}})

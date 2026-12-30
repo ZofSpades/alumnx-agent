@@ -265,10 +265,39 @@ def process_text(user_id: str, conversation_id: str | None, text: str) -> dict:
         return _error_reply(user_id, conversation_id, trace)
 
 
+LOCATION_WORDS = re.compile(
+    r"\b(india|hyderabad|bengaluru|bangalore|mumbai|delhi|pune|chennai|kolkata|gurugram|noida|remote|onsite|in|jobs?|openings?)\b",
+    re.I,
+)
+
+
+def _strip_location_words(query: str) -> str:
+    """The jobs board matches keywords literally; drop city/country filler words and retry."""
+    cleaned = re.sub(r"\s+", " ", LOCATION_WORDS.sub(" ", query)).strip(" ,-")
+    return cleaned
+
+
 def _job_flow(query: str, profile: dict | None, conversation_id: str, asst_id: str,
-              trace: list) -> tuple[str, dict]:
+              trace: list, resume_text: str | None = None) -> tuple[str, dict]:
+    tool_name = "search_jobs_by_resume" if profile else "search_jobs_by_keyword"
+    tried = []
+    queries = [query]
+    if not profile:
+        simplified = _strip_location_words(query)
+        if simplified and simplified != query:
+            queries.append(simplified)
+    raw_jobs = []
     try:
-        raw_jobs = jobs.search_jobs_mcp(query, profile)
+        for q in queries:
+            tried.append(q)
+            raw_jobs = jobs.search_jobs_mcp(q, profile, resume_text)
+            if raw_jobs:
+                break
+        if not raw_jobs and not profile and len(queries) == 1:
+            first = queries[0].split()[0] if queries[0].split() else ""
+            if first and first != queries[0]:
+                tried.append(first)
+                raw_jobs = jobs.search_jobs_mcp(first, profile, resume_text)
     except MCPError as e:
         db.log_error("mcp_search", str(e))
         trace.append({"step": "search_jobs_mcp", "detail": f"MCP error: {str(e)[:200]}"})
@@ -277,10 +306,10 @@ def _job_flow(query: str, profile: dict | None, conversation_id: str, asst_id: s
             "Please try again in a moment.",
             {"jobs": []},
         )
-    tool_name = "search_jobs_by_resume" if profile else "search_jobs_by_keyword"
     trace.append({
         "step": tool_name,
-        "detail": f"Tool {tool_name} (MCP): {len(raw_jobs)} job(s) returned for query '{query[:80]}'",
+        "detail": f"Tool {tool_name} (MCP): {len(raw_jobs)} job(s) returned for queries "
+                  + ", ".join(f"'{q[:60]}'" for q in tried),
     })
     if not raw_jobs:
         return (
@@ -347,7 +376,7 @@ def handle_resume_upload(user_id: str, conversation_id: str | None, file_name: s
             )
         extra["profile"] = {k: profile[k] for k in ("headline", "years_experience", "skills", "summary")}
         query = profile.get("search_query") or " ".join(profile.get("skills", [])[:5])
-        content, job_extra = _job_flow(query, profile, conversation_id, asst_id, trace)
+        content, job_extra = _job_flow(query, profile, conversation_id, asst_id, trace, resume_text)
         extra.update(job_extra)
         profile_line = (
             f"Resume summary: {profile['headline'] or 'Candidate'}"
