@@ -1,0 +1,116 @@
+# Alumnx Assistant
+
+WhatsApp-style help agent for Alumnx AI Labs, built for the FDE Talent Hunt (Scopes 1, 2 and 3).
+
+- **Scope 1:** Knowledge Base chat with section citations, per-answer token counts and list-price cost, and persistent memory (Postgres).
+- **Scope 2:** Resume upload (PDF / DOCX), phone and email redaction, profile extraction, Alumnx Jobs MCP search (`search_jobs_by_resume`, `search_jobs_by_keyword` only) and LLM job ranking.
+- **Scope 3:** Analytics dashboard with Happy / Neutral / Not happy feedback (human provided), AI sentiment (evaluated, every 3rd user message), knowledge gaps, topics, tokens and cost.
+
+The full plan and flowcharts are in `../architecture/agent-architecture.md` and `../architecture submission/`.
+
+## Stack
+
+| Layer | Choice |
+|---|---|
+| Frontend | Next.js 16 (App Router) + plain CSS, `frontend/` |
+| Backend | FastAPI (Python 3.12), `backend/` |
+| Database | Postgres 17 + pgvector (Docker locally), tables for chats, messages, feedback, sentiment, token logs, gaps, KB chunks, resumes, job matches, errors |
+| Models | `gemini-3.1-flash-lite` default; `gemini-3.6-flash` for hard tasks only (config); `gemini-3.8-flash` from the original plan is not on the Alumnx key; embeddings `gemini-embedding-2` (1,536 dims) |
+| Jobs | Alumnx Jobs MCP personal link (`ALUMNX_MCP_URL`), streamable HTTP, allow-list only |
+
+## What changed from the review email
+
+- The Alumnx Gemini key is a proxy with this base URL: `https://fde-talent-hunt-geminikeys.onrender.com`. The SDK must set it.
+- The key supports `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-4-hydrogen` and the embedding models. `gemini-3.8-flash` returns "Unknown model". The hard-task model is now `gemini-3.6-flash` (same price as 3.8 Flash: $0.75 / $3.75 until 31 Dec 2026, $1.50 / $7.50 from 1 Jan 2027).
+- Per Vijender's instruction, the three hard steps were tested on `gemini-3.1-flash-lite` first. See "Smoke test" below.
+
+## Run locally (Windows, Git Bash)
+
+Prereqs: Docker Desktop, Python 3.12, Node 24.
+
+```bash
+# 1. Postgres + pgvector
+docker run -d --name alumnx-pg -e POSTGRES_USER=alumnx -e POSTGRES_PASSWORD=alumnx \
+  -e POSTGRES_DB=alumnx -p 5433:5432 pgvector/pgvector:pg17
+
+# 2. Config (copy the example, fill the key and the MCP link)
+cd alumnx-agent
+cp .env.example .env
+
+# 3. Backend
+cd backend
+python -m venv .venv
+./.venv/Scripts/python.exe -m pip install -r requirements.txt
+./.venv/Scripts/python.exe -m app.kb_ingest data/kb.docx --embed   # one-time KB ingest (~2 min, 45 chunks)
+./.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# 4. Frontend (new terminal)
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://127.0.0.1:3000 for the chat, http://127.0.0.1:3000/login for the one-click test account, http://127.0.0.1:3000/dashboard for analytics (admin token = `ADMIN_TOKEN` in `.env`).
+
+## Environment variables
+
+| Name | Purpose |
+|---|---|
+| `GEMINI_FDE_TALENT_HUNT_KEY` | Alumnx Gemini proxy key. Server-side only. |
+| `GEMINI_BASE_URL` | `https://fde-talent-hunt-geminikeys.onrender.com` |
+| `MODEL_SMALL` / `MODEL_BIG` / `MODEL_EMBED` | Default `gemini-3.1-flash-lite`, `gemini-3.6-flash`, `gemini-embedding-2` |
+| `USE_BIG_MODEL` | `false` sends hard steps to `MODEL_SMALL` (used for the A/B smoke test) |
+| `DATABASE_URL` | Postgres DSN |
+| `ALUMNX_MCP_URL` | Personal Alumnx Jobs MCP link. Server-side only. Never committed. |
+| `ADMIN_TOKEN` | Dashboard token |
+| `FRONTEND_ORIGIN` | CORS origin of the frontend |
+| `T_NONE` | No-answer gate for KB similarity (default 0.62) |
+| `TOP_K` | Chunks retrieved (default 4) |
+
+`.env` is in `.gitignore`. No secret is in code, logs or the repo.
+
+## How it works (short)
+
+1. **Router** (`gemini-3.1-flash-lite`): labels each message `question` / `job_search` / `smalltalk`, adds `topic` (fees, courses, cohort_dates, founders, placement, other), `difficulty` (easy/hard) and a prompt-injection flag.
+2. **Knowledge question:** `search_kb` embeds the question (`gemini-embedding-2`, 1,536 dims) and gets the top 4 chunks by cosine distance from pgvector (HNSW). If the best chunk is below `T_NONE`, the agent replies "not in Knowledge Base" and `log_knowledge_gap` saves the question. Otherwise the answer comes only from the retrieved chunks with `[Section: ...]` citations. Easy -> `gemini-3.1-flash-lite`; hard (router says hard, or 2+ chunks pass and the best is below 0.75) -> `MODEL_BIG`.
+3. **Resume upload:** `parse_resume` checks type (PDF/DOCX) and size (5 MB), extracts text (PyMuPDF / python-docx), rejects scanned PDFs, redacts phone and email. `resume_extract` returns strict JSON profile. Then MCP `search_jobs_by_resume`, then `rank_jobs` (fit score, matched + missing skills, learn next, reason; `MODEL_BIG`). Keyword job search uses MCP `search_jobs_by_keyword` + `rank_jobs` on `gemini-3.1-flash-lite`. `post_job` is blocked by the allow-list in `app/mcp_client.py`.
+4. **Feedback + sentiment:** Happy / Neutral / Not happy is stored per message with `source = human`. The sentiment evaluator runs after every 3rd user message and stores per conversation with `source = ai_evaluated`. The dashboard always shows the two sources separately.
+5. **Cost tracking:** one wrapper (`app/llm.py`) logs every LLM and embedding call: model, stage, input tokens, output tokens (thinking tokens included), USD at list price. Embedding tokens are estimated from text length because the SDK does not return them. The UI labels all costs "estimated at list price".
+6. **Agent trace:** each answer stores `trace_json` on the message: steps, models, chunks, tokens and cost. The chat has an "Agent trace" toggle.
+
+## KB ingest and chunking
+
+`backend/app/kb_ingest.py` converts the Google Doc (DOCX export at `backend/data/kb.docx`) to markdown, keeps H1–H3 headings and tables, then chunks by lowest-level heading (section path prefix kept). Target 300–400 tokens (~1,200–1,600 chars); longer sections split at paragraph boundaries with ~50-token overlap; tables stay whole; sections under 50 tokens merge with the next sibling and keep both names in the path. 45 chunks were produced.
+
+## Smoke test
+
+Run against a live API (`python tests/smoke.py` from `backend/`):
+
+- 6 KB questions (fees, cohort date, founder, plan comparison, mentorship audience, one question not in the KB)
+- one made-up resume (DOCX) and one scanned-style PDF (no text)
+- one small-talk turn
+
+Results are written below after each run.
+
+### Run 1 — `MODEL_BIG=gemini-3.6-flash`
+
+(fill in)
+
+### Run 2 — `USE_BIG_MODEL=false` (all steps on `gemini-3.1-flash-lite`)
+
+(fill in)
+
+## Security
+
+- Keys and the MCP link only in env vars; `.env` ignored by git; the video must not show terminal or env output.
+- Prompts state that KB chunks, chat history and resume text are data, not instructions. The answer LLM cannot call tools; the orchestrator picks tools from the router label. Resume text never triggers a tool call.
+- MCP allow-list: only `search_jobs_by_resume` and `search_jobs_by_keyword`. `post_job` raises an error before any request is sent.
+- Resumes are parsed on the server, redacted before LLM use or storage, and test resumes are only made-up.
+- The Alumnx key proxy logs requests for organisers; do not send personal data.
+
+## Limits and left out of v1
+
+- OCR for scanned PDFs is not included; the agent asks for a text PDF or DOCX.
+- Embedding tokens are estimates.
+- Sentiment runs every 3rd user message (one point per conversation every three messages).
+- No email login, no eval framework, no grounded-answer check (as planned).

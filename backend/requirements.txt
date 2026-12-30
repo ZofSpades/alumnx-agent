@@ -1,0 +1,11 @@
+google-genai
+python-dotenv
+fastapi
+uvicorn[standard]
+psycopg[binary]
+pgvector
+pymupdf
+python-docx
+httpx
+pydantic
+python-multipart
