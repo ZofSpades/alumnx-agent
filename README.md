@@ -149,6 +149,7 @@ Note: 3.6 Flash uses large thinking-token counts (about 500-1,000 extra output t
 - Keys and the MCP link only in env vars; `.env` ignored by git; the video must not show terminal or env output.
 - Prompts state that KB chunks, chat history and resume text are data, not instructions. The answer LLM cannot call tools; the orchestrator picks tools from the router label. Resume text never triggers a tool call.
 - MCP allow-list: only `search_jobs_by_resume` and `search_jobs_by_keyword`. `post_job` raises an error before any request is sent.
+- The dashboard admin token stays in page memory only. It is not saved in the browser, and leaving the dashboard asks for it again.
 - Resumes are parsed on the server, redacted before LLM use or storage, and test resumes are only made-up.
 - The Alumnx key proxy logs requests for organisers; do not send personal data.
 

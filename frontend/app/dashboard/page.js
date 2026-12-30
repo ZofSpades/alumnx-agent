@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { api, fmtDate, fmtUsd, inr } from "@/lib/api";
 
@@ -63,19 +63,14 @@ export default function DashboardPage() {
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    const saved = window.localStorage.getItem("alumnx_admin") || "";
-    setToken(saved);
-    if (saved) load(saved);
-  }, []);
-
+  // The token stays in page memory only. It is not saved to localStorage, cookies
+  // or the URL. Leaving the page clears it, so the dashboard asks for it again.
   async function load(t) {
     setErr("");
     setLoading(true);
     try {
       const d = await api("/api/dashboard", { headers: { "X-Admin-Token": t } });
       setData(d);
-      window.localStorage.setItem("alumnx_admin", t);
     } catch (e) {
       setErr(e.message);
       setData(null);
@@ -100,6 +95,7 @@ export default function DashboardPage() {
             <input
               className="input"
               type="password"
+              autoComplete="off"
               placeholder="Admin token"
               value={token}
               onChange={(e) => setToken(e.target.value)}
