@@ -238,6 +238,20 @@ def process_text(user_id: str, conversation_id: str | None, text: str) -> dict:
                 _llm_step(trace, "kb_answer", ans)
                 trace[-1]["detail"] = f"Grounded answer from {len(passed)} chunk(s), difficulty={difficulty}"
                 content = ans["text"]
+                # The model can still find the answer is not in the chunks even when the
+                # similarity gate passed (for example a fee-related question with no EMI fact).
+                low = content.lower()
+                if "don't have this in the knowledge base" in low or "not in the knowledge base" in low:
+                    with db.connect() as c2:
+                        c2.execute(
+                            "INSERT INTO knowledge_gaps (conversation_id, topic, question) VALUES (%s, %s, %s)",
+                            (conversation_id, topic, text),
+                        )
+                    trace.append({
+                        "step": "log_knowledge_gap",
+                        "detail": f"Tool log_knowledge_gap: chunks had no answer (model said not in KB); "
+                                  f"saved gap for topic '{topic}'",
+                    })
         elif intent == "job_search":
             content, extra = _job_flow(query, None, conversation_id, asst_id, trace)
         else:

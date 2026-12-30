@@ -20,7 +20,7 @@ KB_QUESTIONS = [
     ("Who founded Alumnx AI Labs?", "Vijender Pochampally"),
     ("Compare the Standard plan and the Placement Support plan.", "both plans, differences"),
     ("Who is the Personalised AI Mentorship for?", "senior professionals (CXOs, VPs, heads, senior managers)"),
-    ("Who won the cricket world cup in 2023?", "NOT in KB + knowledge gap logged"),
+    ("Do you offer EMI or instalment payments for the course fee?", "NOT in KB + knowledge gap logged"),
 ]
 
 

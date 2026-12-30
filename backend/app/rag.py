@@ -56,8 +56,11 @@ def answer_question(question: str, chunks: list[dict], history: list[dict],
 
 
 def _clean_answer(text: str) -> str:
-    """Drop stray format tags the model sometimes echoes (e.g. <answer>)."""
+    """Drop stray format tags the model sometimes echoes, and keep the not-in-KB line clean."""
     import re
 
     text = re.sub(r"</?answer>", "", text)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    if "don't have this in the knowledge base" in text.lower():
+        return "I don't have this in the Knowledge Base. I have logged this question for the Alumnx team."
+    return text

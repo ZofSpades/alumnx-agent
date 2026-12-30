@@ -15,7 +15,7 @@ The full plan and flowcharts are in `../architecture/agent-architecture.md` and 
 | Frontend | Next.js 16 (App Router) + plain CSS, `frontend/` |
 | Backend | FastAPI (Python 3.12), `backend/` |
 | Database | Postgres 17 + pgvector (Docker locally), tables for chats, messages, feedback, sentiment, token logs, gaps, KB chunks, resumes, job matches, errors |
-| Models | `gemini-3.1-flash-lite` default; `gemini-3.6-flash` for hard tasks only (config); `gemini-3.8-flash` from the original plan is not on the Alumnx key; embeddings `gemini-embedding-2` (1,536 dims) |
+| Models | `gemini-3.1-flash-lite` for every step (after the smoke test below); `gemini-3.6-flash` stays as a config option (`MODEL_BIG`); `gemini-3.8-flash` from the original plan is not on the Alumnx key; embeddings `gemini-embedding-2` (1,536 dims) |
 | Jobs | Alumnx Jobs MCP personal link (`ALUMNX_MCP_URL`), streamable HTTP, allow-list only |
 
 ## What changed from the review email
@@ -92,13 +92,26 @@ Run against a live API (`python tests/smoke.py` from `backend/`):
 
 Results are written below after each run.
 
-### Run 1 — `MODEL_BIG=gemini-3.6-flash`
+Both runs used the same 6 KB questions, the same made-up resume and the same MCP jobs board. Run 1 sent the hard steps to `gemini-3.6-flash`. Run 2 sent every step to `gemini-3.1-flash-lite`.
 
-(fill in)
+| Check | Run 1: 3.1 Flash-Lite + 3.6 Flash | Run 2: 3.1 Flash-Lite only |
+|---|---|---|
+| Fees (Standard / Placement Support) | Correct: Rs 20,060 / Rs 25,000 | Correct: same |
+| Cohort date (18 Jan - 26 Feb 2027, 6 weeks) | Correct | Correct |
+| Founder (Vijender Pochampally) | Correct | Correct |
+| Compare Standard vs Placement Support | Brief, 2 lines | Full list of differences, same facts |
+| Mentorship audience (senior professionals) | Correct | Correct |
+| Not in KB (EMI question) | Refused, gap logged after fix | Refused, gap logged |
+| Resume profile JSON | Correct | Correct |
+| Job ranking (10 jobs, fit score, missing skills, reason) | Good; top: DataBeat 85, Heizen 82 | Good; top: DataBeat 90, avdux 85, Heizen 80 |
+| Scanned PDF error | Correct | Correct |
+| Hard KB question cost | Rs 0.45 | Rs 0.075 |
+| Resume + jobs cost | Rs 1.26 | Rs 0.20 |
+| Gap question cost | Rs 0.27 | Rs 0.05 |
 
-### Run 2 — `USE_BIG_MODEL=false` (all steps on `gemini-3.1-flash-lite`)
+Result: `gemini-3.1-flash-lite` matched `gemini-3.6-flash` on every smoke-test check at about 1/6 the cost. So all steps now default to `gemini-3.1-flash-lite` (`MODEL_BIG=gemini-3.1-flash-lite`). To use the stronger model on the hard steps again, set `MODEL_BIG=gemini-3.6-flash` in `.env`; no code change is needed. This follows Vijender's instruction to keep 3.6 Flash only if the results show it is needed.
 
-(fill in)
+Note: 3.6 Flash uses large thinking-token counts (about 500-1,000 extra output tokens per call), which is why its cost is much higher.
 
 ## Security
 

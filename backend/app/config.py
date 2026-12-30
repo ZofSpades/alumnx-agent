@@ -10,11 +10,14 @@ ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 
 # --- models ---
+# Smoke test (30 Dec 2026): gemini-3.1-flash-lite matched gemini-3.6-flash on all
+# smoke-test steps at ~1/6 the cost. So 3.1 Flash-Lite is the default for every step.
+# Set MODEL_BIG=gemini-3.6-flash to send hard tasks to the stronger model again.
 MODEL_SMALL = os.getenv("MODEL_SMALL", "gemini-3.1-flash-lite")
-MODEL_BIG = os.getenv("MODEL_BIG", "gemini-3.6-flash")
+MODEL_BIG = os.getenv("MODEL_BIG", "gemini-3.1-flash-lite")
 MODEL_EMBED = os.getenv("MODEL_EMBED", "gemini-embedding-2")
 
-# Set USE_BIG_MODEL=false to route hard tasks to MODEL_SMALL (used for smoke tests).
+# Set USE_BIG_MODEL=false to force all tasks to MODEL_SMALL.
 USE_BIG_MODEL = os.getenv("USE_BIG_MODEL", "true").lower() in ("1", "true", "yes")
 
 # --- retrieval ---
