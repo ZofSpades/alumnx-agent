@@ -26,7 +26,6 @@ TOP_K = int(os.getenv("TOP_K", "4"))
 T_NONE = float(os.getenv("T_NONE", "0.62"))
 CHUNK_MIN_CHARS = 200    # under 50 tokens -> merge with next section
 CHUNK_TARGET_CHARS = 1600  # ~400 tokens
-CHUNK_MIN_SPLIT_CHARS = 1200  # ~300 tokens
 CHUNK_OVERLAP_CHARS = 200  # ~50 tokens
 
 # --- app ---

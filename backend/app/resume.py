@@ -91,11 +91,11 @@ def extract_profile(resume_text: str, conversation_id: str | None, message_id: s
                 profile = json.loads(m.group(0))
             except json.JSONDecodeError:
                 profile = None
-        if not isinstance(profile, dict):
-            from .db import log_error
+    if not isinstance(profile, dict):
+        from .db import log_error
 
-            log_error("resume_extract_parse", f"Unparsable JSON (len={len(res['text'])}): {res['text'][:400]}")
-            raise ResumeError("I could not read the resume structure. Please try again or upload a simpler text PDF.")
+        log_error("resume_extract_parse", f"Unparsable JSON (len={len(res['text'])}): {res['text'][:400]}")
+        raise ResumeError("I could not read the resume structure. Please try again or upload a simpler text PDF.")
     return {
         "headline": str(profile.get("headline", ""))[:120],
         "years_experience": profile.get("years_experience") or 0,

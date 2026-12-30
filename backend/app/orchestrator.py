@@ -264,7 +264,9 @@ def process_text(user_id: str, conversation_id: str | None, text: str) -> dict:
             _llm_step(trace, "smalltalk_reply", s_res)
             content = s_res["text"] or "Hi! Ask me about Alumnx AI Labs, or upload a resume to find jobs."
 
-        # 3. Save message, then AI sentiment check (every 3rd user message)
+        # 3. Save the reply first (the sentiment reader needs the text in the DB),
+        # then run the AI sentiment check (every 3rd user message), then save the trace again
+        # so the sentiment step is included.
         row = _finalize(c, asst_id, conversation_id, content, intent, topic, difficulty, trace, extra)
         _finish_sentiment(c, conversation_id, user_count, trace)
         row = _finalize(c, asst_id, conversation_id, content, intent, topic, difficulty, trace, extra)

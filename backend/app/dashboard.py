@@ -14,8 +14,7 @@ def summary() -> dict:
                  (SELECT coalesce(sum(list_cost_usd), 0) FROM token_logs) AS cost_usd,
                  (SELECT coalesce(sum(input_tokens), 0) FROM token_logs) AS input_tokens,
                  (SELECT coalesce(sum(output_tokens), 0) FROM token_logs) AS output_tokens,
-                 (SELECT count(*) FROM knowledge_gaps) AS knowledge_gaps,
-                 (SELECT count(*) FROM feedback) AS feedback_count"""
+                 (SELECT count(*) FROM knowledge_gaps) AS knowledge_gaps"""
         ).fetchone()
         topics = conn.execute(
             """SELECT coalesce(topic, 'other') AS topic, count(*) AS count
@@ -84,12 +83,8 @@ def summary() -> dict:
                ORDER BY c.created_at DESC LIMIT 100"""
         ).fetchall()
 
-    def by_rating(rows):
-        m = {r["rating"] if "rating" in r else r["label"]: r["count"] for r in rows}
-        return {"happy": m.get("happy", 0), "neutral": m.get("neutral", 0), "not_happy": m.get("not_happy", 0)}
-
-    def by_label(rows):
-        m = {r["label"]: r["count"] for r in rows}
+    def counts(rows, key):
+        m = {r[key]: r["count"] for r in rows}
         return {"happy": m.get("happy", 0), "neutral": m.get("neutral", 0), "not_happy": m.get("not_happy", 0)}
 
     cost_usd = float(totals["cost_usd"])
@@ -104,7 +99,6 @@ def summary() -> dict:
             "input_tokens": totals["input_tokens"],
             "output_tokens": totals["output_tokens"],
             "knowledge_gaps": totals["knowledge_gaps"],
-            "feedback_count": totals["feedback_count"],
             "pricing_note": "Estimated at list price (USD 1 = Rs 90). Not a bill.",
             "usd_inr": config.USD_INR,
         },
@@ -113,19 +107,19 @@ def summary() -> dict:
         "satisfaction_human": {
             "source": "human",
             "level": "message",
-            "counts": by_rating(human_fb),
+            "counts": counts(human_fb, "rating"),
             "total": sum(r["count"] for r in human_fb),
         },
         "sentiment_ai": {
             "source": "ai_evaluated",
             "level": "conversation",
-            "counts": by_label(ai_sent),
+            "counts": counts(ai_sent, "label"),
             "total": sum(r["count"] for r in ai_sent),
         },
         "sentiment_human": {
             "source": "human",
             "level": "conversation_latest",
-            "counts": by_label(human_sent),
+            "counts": counts(human_sent, "label"),
             "total": sum(r["count"] for r in human_sent),
         },
         "cost_by_stage": cost_by_stage,

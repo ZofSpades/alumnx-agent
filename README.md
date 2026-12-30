@@ -81,7 +81,7 @@ The frontend proxies `/api/*` to the backend (rewrite in `frontend/next.config.m
 5. Vercel: **New Project → Import** the same repo, set **Root Directory** = `frontend`, add env var `BACKEND_URL` = the Render service URL (for example `https://alumnx-assistant-api.onrender.com`), deploy.
 6. Open the Vercel URL, then `/login` for the one-click test account, then `/dashboard` with the admin token.
 
-Notes: Render free web services sleep after about 15 minutes and take 30-60 s to wake. Open `/api/health` before the demo or review. The external database URL and all keys stay in env vars only.
+Notes: Render free web services sleep after about 15 minutes and take 30-60 s to wake. Open `/api/health` before the demo or review. The external database URL and all keys stay in env vars only. Render free Postgres databases expire after 30 days, so the free live database will be removed around 29 Jan 2027 (created 30 Dec 2026); re-create it and run the KB ingest again to keep the demo alive after that.
 
 ## Environment variables
 
@@ -115,7 +115,7 @@ Notes: Render free web services sleep after about 15 minutes and take 30-60 s to
 
 ## Smoke test
 
-Run against a live API (`python tests/smoke.py` from `backend/`):
+Run against a live API (`python tests/smoke.py` from `backend/`, or `python tests/test_jobs_flow.py` for the keyword job search):
 
 - 6 KB questions (fees, cohort date, founder, plan comparison, mentorship audience, one question not in the KB)
 - one made-up resume (DOCX) and one scanned-style PDF (no text)
