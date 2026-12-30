@@ -6,7 +6,18 @@ WhatsApp-style help agent for Alumnx AI Labs, built for the FDE Talent Hunt (Sco
 - **Scope 2:** Resume upload (PDF / DOCX), phone and email redaction, profile extraction, Alumnx Jobs MCP search (`search_jobs_by_resume`, `search_jobs_by_keyword` only) and LLM job ranking.
 - **Scope 3:** Analytics dashboard with Happy / Neutral / Not happy feedback (human provided), AI sentiment (evaluated, every 3rd user message), knowledge gaps, topics, tokens and cost.
 
-The full plan and flowcharts are in `../architecture/agent-architecture.md` and `../architecture submission/`.
+The plan and flowcharts were sent to Alumnx in the earlier architecture submission. They are not in this repo.
+
+## Live app
+
+| What | URL |
+|---|---|
+| Chat app | https://alumnx-agent-psi.vercel.app/ |
+| Test account (one click) | https://alumnx-agent-psi.vercel.app/login |
+| Analytics dashboard | https://alumnx-agent-psi.vercel.app/dashboard (needs `ADMIN_TOKEN`) |
+| Backend health | https://alumnx-assistant-api.onrender.com/api/health |
+
+The backend runs on Render (free plan, it sleeps after about 15 minutes of no traffic and needs 30-60 s to wake). The frontend runs on Vercel and proxies `/api/*` to Render. The database is Render Postgres 17 with pgvector and the 45 KB chunks loaded.
 
 ## Stack
 
@@ -21,7 +32,7 @@ The full plan and flowcharts are in `../architecture/agent-architecture.md` and 
 ## What changed from the review email
 
 - The Alumnx Gemini key is a proxy with this base URL: `https://fde-talent-hunt-geminikeys.onrender.com`. The SDK must set it.
-- The key supports `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-4-hydrogen` and the embedding models. `gemini-3.8-flash` returns "Unknown model". The hard-task model is now `gemini-3.6-flash` (same price as 3.8 Flash: $0.75 / $3.75 until 31 Dec 2026, $1.50 / $7.50 from 1 Jan 2027).
+- The key supports `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-4-hydrogen` and the embedding models. `gemini-3.8-flash` returns "Unknown model". `gemini-3.6-flash` stays as the strong option for hard steps (`MODEL_BIG`). It costs $0.75 / $3.75 per 1M tokens until 31 Dec 2026, and $1.50 / $7.50 from 1 Jan 2027.
 - Per Vijender's instruction, the three hard steps were tested on `gemini-3.1-flash-lite` first. See "Smoke test" below.
 
 ## Run locally (Windows, Git Bash)
@@ -41,7 +52,7 @@ cp .env.example .env
 cd backend
 python -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m app.kb_ingest data/kb.docx --embed   # one-time KB ingest (~2 min, 45 chunks)
+./.venv/Scripts/python.exe -m app.kb_ingest data/kb.docx --embed   # one-time KB ingest (~5-7 min: 45 chunks, 2.2 s pause per call)
 ./.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # 4. Frontend (new terminal)
@@ -78,7 +89,7 @@ Notes: Render free web services sleep after about 15 minutes and take 30-60 s to
 |---|---|
 | `GEMINI_FDE_TALENT_HUNT_KEY` | Alumnx Gemini proxy key. Server-side only. |
 | `GEMINI_BASE_URL` | `https://fde-talent-hunt-geminikeys.onrender.com` |
-| `MODEL_SMALL` / `MODEL_BIG` / `MODEL_EMBED` | Default `gemini-3.1-flash-lite`, `gemini-3.6-flash`, `gemini-embedding-2` |
+| `MODEL_SMALL` / `MODEL_BIG` / `MODEL_EMBED` | Default `gemini-3.1-flash-lite`, `gemini-3.1-flash-lite`, `gemini-embedding-2`. Set `MODEL_BIG=gemini-3.6-flash` to send hard steps to the stronger model. |
 | `USE_BIG_MODEL` | `false` sends hard steps to `MODEL_SMALL` (used for the A/B smoke test) |
 | `DATABASE_URL` | Postgres DSN |
 | `ALUMNX_MCP_URL` | Personal Alumnx Jobs MCP link. Server-side only. Never committed. |

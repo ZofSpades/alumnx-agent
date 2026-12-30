@@ -28,7 +28,7 @@ services:
       - key: ADMIN_TOKEN
         sync: false
       - key: FRONTEND_ORIGIN
-        value: http://127.0.0.1:3000
+        value: https://alumnx-agent-psi.vercel.app
       - key: COOKIE_SECURE
         value: "true"
       - key: COOKIE_SAMESITE
